@@ -292,6 +292,31 @@
       .today-hero .th-main { font-size: 21px; font-weight: 900; line-height: 1.35; margin-top: 2px; }
       .today-hero .th-sub { font-size: 13px; font-weight: 700; opacity: .9; margin-top: 2px; }
       .today-hero.static { cursor: default; }
+      /* 直近3択（当日・1営業日後・2営業日後） */
+      .quick { margin-top: 20px; }
+      .quick-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+      .quick-head h2 { margin:0; }
+      .quick-head .q-course { font-size:13px; font-weight:700; color:var(--ink-soft); }
+      .quick-grid { display:grid; gap:10px; }
+      @media (min-width:560px){ .quick-grid{ grid-template-columns:repeat(3,1fr);} }
+      .quick-card {
+        appearance:none; width:100%; text-align:left; cursor:pointer;
+        font-family:inherit; color:#fff; background:var(--green);
+        border:none; border-radius:14px; padding:14px 14px 12px;
+        box-shadow:var(--shadow); display:block; min-height:132px;
+      }
+      .quick-card:active { background:var(--green-deep); }
+      .quick-card:focus-visible { outline:3px solid var(--green); outline-offset:2px; }
+      .quick-card.is-off, .quick-card.is-full { background:var(--surface); color:var(--ink); border:1.5px solid var(--line); cursor:default; box-shadow:none; }
+      .quick-card .q-label { font-size:13px; font-weight:900; letter-spacing:.04em; opacity:.92; }
+      .quick-card.is-off .q-label, .quick-card.is-full .q-label { color:var(--green-deep); opacity:1; }
+      .quick-card .q-date { font-size:15px; font-weight:700; margin-top:2px; opacity:.95; }
+      .quick-card .q-main { font-size:24px; font-weight:900; line-height:1.25; margin-top:6px; }
+      .quick-card .q-main small { font-size:15px; font-weight:900; }
+      .quick-card .q-sub { font-size:13px; font-weight:700; margin-top:4px; opacity:.92; }
+      .quick-card.is-off .q-sub, .quick-card.is-full .q-sub { color:var(--ink-soft); opacity:1; }
+      .quick-loading { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px; font-weight:700; color:var(--ink-soft); }
+
       .call-box {
         margin-top: 12px;
         background: #fff4e0;
@@ -374,7 +399,16 @@
         <p class="store-line">勤務店舗：月・水・日は もみ徳 赤坂駅店／木曜は もみ徳 薬院店 です。選んだ日の店舗情報は「空き状況」の所に表示されます。</p>
       </header>
 
-      <button type="button" class="today-hero" id="todayHero" aria-live="polite"></button>
+      <section class="quick" id="quickSection" aria-labelledby="h-quick">
+        <div class="quick-head">
+          <h2 id="h-quick">直近の空き</h2>
+          <span class="q-course" id="quickCourse"></span>
+        </div>
+        <div class="quick-grid" id="quickCards" aria-live="polite">
+          <div class="quick-loading">予約状況を読み込んでいます…</div>
+        </div>
+        <p class="hint" style="margin:10px 0 0;">空いている日はカードをタップすると、その日の時間が見られます。もっと先の日は、下の「日にちを選ぶ」から確認できます。</p>
+      </section>
 
       <div id="step1">
       <section class="card" aria-labelledby="h-course">
@@ -662,7 +696,7 @@
           })(i);
         }
         renderCallNow(document.getElementById("callNowTop"), new Date(today));
-        renderTodayHero();
+        renderQuick();
       }
 
       /* 当日で受付時間内なら「今すぐは電話」の案内を出す */
@@ -680,44 +714,72 @@
           store.short + '：<a class="tel-link" href="tel:' + store.tel.replace(/-/g, "") + '">' + store.tel + "</a>";
       }
 
-      /* トップ固定：今日の空き（最短・残り件数） */
-      var heroEl = document.getElementById("todayHero");
-      function renderTodayHero() {
+      /* トップ：当日・1営業日後・2営業日後の3択（最短の空き） */
+      var quickEl = document.getElementById("quickCards");
+      var quickSectionEl = document.getElementById("quickSection");
+      var quickCourseEl = document.getElementById("quickCourse");
+      function quickTargets() {
+        var targets = [{ label: "当日", date: new Date(today) }];
+        var labels = ["1営業日後", "2営業日後"];
         var d = new Date(today);
-        var store = storeForDow(d.getDay());
-        if (!store) {
-          heroEl.classList.add("static");
-          heroEl.innerHTML =
-            '<span class="th-label">今日（' + DOW_JA[d.getDay()] + '）</span>' +
-            '<span class="th-main" style="display:block;">今日はお休みです</span>' +
-            '<span class="th-sub" style="display:block;">受付は月・水・木・日曜日です</span>';
-          return;
+        var found = 0;
+        while (found < 2) {
+          d.setDate(d.getDate() + 1);
+          if (HOURS[d.getDay()] !== null) {
+            targets.push({ label: labels[found], date: new Date(d) });
+            found++;
+          }
         }
-        var list = slotsFor(d);
-        var open = list.filter(function (sl) { return sl.open; });
-        if (open.length > 0) {
-          heroEl.classList.remove("static");
-          heroEl.innerHTML =
-            '<span class="th-label">今日（' + DOW_JA[d.getDay()] + '）・' + store.short + '／' + state.course + '分コース</span>' +
-            '<span class="th-main" style="display:block;">最短 ' + toHHMM(open[0].start) + '〜 空きあり</span>' +
-            '<span class="th-sub" style="display:block;">残り ' + open.length + ' 件／タップで今日の時間を見る</span>';
-        } else {
-          heroEl.classList.add("static");
-          heroEl.innerHTML =
-            '<span class="th-label">今日（' + DOW_JA[d.getDay()] + '）・' + store.short + '／' + state.course + '分コース</span>' +
-            '<span class="th-main" style="display:block;">今日の空きはありません</span>' +
-            '<span class="th-sub" style="display:block;">別のお日にちをご確認ください</span>';
-        }
+        return targets;
       }
-      heroEl.addEventListener("click", function () {
-        if (heroEl.classList.contains("static")) return;
-        state.date = new Date(today);
-        openStep2();
-      });
+      function renderQuick() {
+        quickCourseEl.textContent = state.course + "分コースで判定しています";
+        quickEl.innerHTML = "";
+        quickTargets().forEach(function (t) {
+          var d = t.date;
+          var store = storeForDow(d.getDay());
+          var dateText = (d.getMonth() + 1) + "/" + d.getDate() + "（" + DOW_JA[d.getDay()] + "）";
+          var card = document.createElement("button");
+          card.type = "button";
+          card.className = "quick-card";
+          if (!store) {
+            card.classList.add("is-off");
+            card.disabled = true;
+            card.innerHTML =
+              '<span class="q-label">' + t.label + '</span>' +
+              '<span class="q-date" style="display:block;">' + dateText + '</span>' +
+              '<span class="q-main" style="display:block;">お休み</span>' +
+              '<span class="q-sub" style="display:block;">受付は月・水・木・日です</span>';
+          } else {
+            var list = slotsFor(d);
+            var open = list.filter(function (sl) { return sl.open; });
+            if (open.length > 0) {
+              card.innerHTML =
+                '<span class="q-label">' + t.label + ' ・ ' + store.short + '</span>' +
+                '<span class="q-date" style="display:block;">' + dateText + '</span>' +
+                '<span class="q-main" style="display:block;"><small>最短</small> ' + toHHMM(open[0].start) + '〜</span>' +
+                '<span class="q-sub" style="display:block;">空き ' + open.length + '件 ／ タップで時間を見る ›</span>';
+              card.addEventListener("click", function () {
+                state.date = new Date(d);
+                openStep2();
+              });
+            } else {
+              card.classList.add("is-full");
+              card.disabled = true;
+              card.innerHTML =
+                '<span class="q-label">' + t.label + ' ・ ' + store.short + '</span>' +
+                '<span class="q-date" style="display:block;">' + dateText + '</span>' +
+                '<span class="q-main" style="display:block;">空きなし</span>' +
+                '<span class="q-sub" style="display:block;">このコースでは入れません</span>';
+            }
+          }
+          quickEl.appendChild(card);
+        });
+      }
 
       function openStep2() {
         step1El.style.display = "none";
-        heroEl.style.display = "none";
+        quickSectionEl.style.display = "none";
         step2El.style.display = "";
         renderSlots();
         step2El.scrollIntoView({ block: "start" });
@@ -725,7 +787,7 @@
       document.getElementById("backBtn").addEventListener("click", function () {
         step2El.style.display = "none";
         step1El.style.display = "";
-        heroEl.style.display = "";
+        quickSectionEl.style.display = "";
         step1El.scrollIntoView({ block: "start" });
       });
 
@@ -837,8 +899,7 @@
       /* 予約データを読み込んでから描画する。読み込み中は「空きあり」を出さない。
          正本はGoogleシート（開くたびに読みに行く）。読めない時だけ予備の bookings.json を使う */
       datesEl.innerHTML = '<p class="loading">予約状況を読み込んでいます…</p>';
-      heroEl.classList.add("static");
-      heroEl.innerHTML = '<span class="th-main" style="display:block;">予約状況を読み込んでいます…</span>';
+      quickEl.innerHTML = '<div class="quick-loading">予約状況を読み込んでいます…</div>';
 
       var SHEET_BASE = "https://docs.google.com/spreadsheets/d/1iVvwc7X2W_icVZ9TyV6qU572aLGuF1Wdp526eGysE3A/gviz/tq";
       var rendered = false;
@@ -861,7 +922,7 @@
         if (rendered) return;
         rendered = true;
         datesEl.innerHTML = '<div class="closed-box"><span class="big">予約状況を読み込めませんでした</span>お手数ですが、ページを再読み込みするか、お電話でご確認ください。</div>';
-        heroEl.innerHTML = '<span class="th-main" style="display:block;">予約状況を読み込めませんでした</span><span class="th-sub" style="display:block;">再読み込みしてお試しください</span>';
+        quickEl.innerHTML = '<div class="quick-loading">予約状況を読み込めませんでした。再読み込みしてお試しください。</div>';
       }
       function loadFromJsonFallback() {
         fetch("bookings.json?t=" + Date.now(), { cache: "no-store" })
